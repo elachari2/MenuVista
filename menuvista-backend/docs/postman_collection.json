@@ -1,0 +1,52 @@
+{
+  "info": {
+    "_postman_id": "menuvista-sprint1-collection",
+    "name": "MenuVista - Sprint 1 (Upload & OCR)",
+    "description": "Collection Postman pour valider l'upload de photo de menu et le suivi du statut de l'extraction OCR",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "1. Upload Menu (POST /api/v1/menus/upload)",
+      "request": {
+        "method": "POST",
+        "header": [],
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "file",
+              "type": "file",
+              "src": []
+            }
+          ]
+        },
+        "url": {
+          "raw": "http://localhost:3000/api/v1/menus/upload",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "v1", "menus", "upload"]
+        },
+        "description": "Upload une image de menu (JPG/PNG, < 5 Mo) et retourne un jobId UUID immédiatement."
+      },
+      "response": []
+    },
+    {
+      "name": "2. Get Job Status (GET /api/v1/menus/jobs/:jobId)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/v1/menus/jobs/{{jobId}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "v1", "menus", "jobs", "{{jobId}}"]
+        },
+        "description": "Récupère le statut du job (en_cours / termine / echec) et le texte OCR brut extrait."
+      },
+      "response": []
+    }
+  ]
+}

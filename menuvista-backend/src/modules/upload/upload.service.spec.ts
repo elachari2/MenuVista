@@ -1,0 +1,136 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { getRepositoryToken } from '@nestjs/typeorm';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { UploadService } from './upload.service';
+import { OcrService } from '../ocr/ocr.service';
+import { MenuUploadJob, JobStatut } from '../../entities/menu-upload-job.entity';
+
+describe('UploadService', () => {
+  let service: UploadService;
+  let repository: any;
+  let ocrService: any;
+
+  const mockRepository = {
+    create: jest.fn(),
+    save: jest.fn(),
+    findOne: jest.fn(),
+    update: jest.fn(),
+  };
+
+  const mockOcrService = {
+    extractText: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        UploadService,
+        {
+          provide: getRepositoryToken(MenuUploadJob),
+          useValue: mockRepository,
+        },
+        {
+          provide: OcrService,
+          useValue: mockOcrService,
+        },
+      ],
+    }).compile();
+
+    service = module.get<UploadService>(UploadService);
+    repository = module.get(getRepositoryToken(MenuUploadJob));
+    ocrService = module.get<OcrService>(OcrService);
+  });
+
+  it('devrait être défini', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('handleUpload', () => {
+    it('devrait lever une BadRequestException si aucun fichier n\'est fourni', async () => {
+      await expect(service.handleUpload(null as any)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('devrait créer un job et retourner le jobId immédiatement', async () => {
+      const mockFile = {
+        originalname: 'menu.png',
+        path: 'uploads/menu.png',
+        mimetype: 'image/png',
+      } as Express.Multer.File;
+
+      const mockJob = {
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        originalFilename: 'menu.png',
+        filePath: 'uploads/menu.png',
+        mimeType: 'image/png',
+        statut: JobStatut.EN_COURS,
+        ocrRawText: null,
+        errorMessage: null,
+      };
+
+      mockRepository.create.mockReturnValue(mockJob);
+      mockRepository.save.mockResolvedValue(mockJob);
+      mockOcrService.extractText.mockResolvedValue({
+        text: 'Menu Pizza Pasta',
+        confidence: 90,
+      });
+
+      const result = await service.handleUpload(mockFile);
+
+      expect(mockRepository.create).toHaveBeenCalledWith({
+        originalFilename: 'menu.png',
+        filePath: 'uploads/menu.png',
+        mimeType: 'image/png',
+        statut: JobStatut.EN_COURS,
+        ocrRawText: null,
+        errorMessage: null,
+      });
+      expect(mockRepository.save).toHaveBeenCalledWith(mockJob);
+      expect(result).toEqual({
+        jobId: mockJob.id,
+        statut: JobStatut.EN_COURS,
+        message: 'Upload réussi, traitement OCR en cours',
+      });
+    });
+  });
+
+  describe('getJobStatus', () => {
+    it('devrait retourner le statut d\'un job existant', async () => {
+      const mockJob = {
+        id: '123e4567-e89b-12d3-a456-426614174000',
+        statut: JobStatut.TERMINE,
+        ocrRawText: 'Texte menu extrait',
+        errorMessage: null,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      };
+
+      mockRepository.findOne.mockResolvedValue(mockJob);
+
+      const result = await service.getJobStatus(mockJob.id);
+
+      expect(mockRepository.findOne).toHaveBeenCalledWith({
+        where: { id: mockJob.id },
+      });
+      expect(result).toEqual({
+        jobId: mockJob.id,
+        statut: JobStatut.TERMINE,
+        ocr_raw_text: 'Texte menu extrait',
+        error_message: null,
+        created_at: mockJob.createdAt,
+        updated_at: mockJob.updatedAt,
+      });
+    });
+
+    it('devrait lever une NotFoundException si le job n\'existe pas', async () => {
+      mockRepository.findOne.mockResolvedValue(null);
+
+      await expect(
+        service.getJobStatus('123e4567-e89b-12d3-a456-426614174000'),
+      ).rejects.toThrow(NotFoundException);
+    });
+  });
+});
