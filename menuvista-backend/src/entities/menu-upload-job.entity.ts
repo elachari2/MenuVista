@@ -6,43 +6,89 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 
+/** Statuts possibles pour un job d'upload de menu. */
 export enum JobStatut {
-  RECU = 'recu',
   EN_COURS = 'en_cours',
   TERMINE = 'termine',
   ECHEC = 'echec',
 }
 
+/**
+ * Entité TypeORM représentant la table 'menu_upload_jobs'.
+ * Conserve l'historique et l'état d'avancement des traitements OCR de menus papier.
+ */
 @Entity('menu_upload_jobs')
 export class MenuUploadJob {
+  /** Identifiant unique du job (UUID v4) */
   @PrimaryGeneratedColumn('uuid')
   id!: string;
 
-  @Column({ name: 'original_filename', type: 'varchar', length: 255 })
-  originalFilename!: string;
+  /** URL ou chemin d'accès à l'image stockée temporairement */
+  @Column({ name: 'image_url', type: 'varchar', length: 500 })
+  image_url!: string;
 
-  @Column({ name: 'file_path', type: 'varchar', length: 500 })
-  filePath!: string;
+  /** Nom original du fichier uploadé */
+  @Column({ name: 'original_filename', type: 'varchar', length: 255, nullable: true })
+  originalFilename?: string;
 
-  @Column({ name: 'mime_type', type: 'varchar', length: 100 })
-  mimeType!: string;
+  /** Chemin système du fichier */
+  @Column({ name: 'file_path', type: 'varchar', length: 500, nullable: true })
+  filePath?: string;
 
+  /** Type MIME du fichier */
+  @Column({ name: 'mime_type', type: 'varchar', length: 100, nullable: true })
+  mimeType?: string;
+
+  /** Texte brut extrait par le service OCR */
+  @Column({ name: 'ocr_raw_text', type: 'text', nullable: true })
+  ocr_raw_text!: string | null;
+
+  /** Alias camelCase pour ocr_raw_text */
+  get ocrRawText(): string | null {
+    return this.ocr_raw_text;
+  }
+  set ocrRawText(value: string | null) {
+    this.ocr_raw_text = value;
+  }
+
+  /** Statut d'avancement du traitement */
   @Column({
-    type: 'varchar',
-    length: 50,
-    default: JobStatut.RECU,
+    type: 'enum',
+    enum: JobStatut,
+    default: JobStatut.EN_COURS,
   })
   statut!: JobStatut;
 
-  @Column({ name: 'ocr_raw_text', type: 'text', nullable: true })
-  ocrRawText!: string | null;
+  /** Coût IA estimé pour le traitement (en $ ou €) */
+  @Column({
+    name: 'cout_ia_estime',
+    type: 'decimal',
+    precision: 10,
+    scale: 4,
+    nullable: true,
+  })
+  cout_ia_estime!: number | null;
 
+  /** Message d'erreur explicatif en cas d'échec du traitement */
   @Column({ name: 'error_message', type: 'text', nullable: true })
-  errorMessage!: string | null;
+  errorMessage?: string | null;
 
+  /** Date de création du job */
   @CreateDateColumn({ name: 'created_at' })
-  createdAt!: Date;
+  created_at!: Date;
 
+  /** Alias camelCase pour created_at */
+  get createdAt(): Date {
+    return this.created_at;
+  }
+
+  /** Date de dernière mise à jour du job */
   @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt!: Date;
+  updated_at!: Date;
+
+  /** Alias camelCase pour updated_at */
+  get updatedAt(): Date {
+    return this.updated_at;
+  }
 }
+

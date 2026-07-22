@@ -63,11 +63,13 @@ describe('UploadService', () => {
 
       const mockJob = {
         id: '123e4567-e89b-12d3-a456-426614174000',
+        image_url: 'uploads/menu.png',
         originalFilename: 'menu.png',
         filePath: 'uploads/menu.png',
         mimeType: 'image/png',
         statut: JobStatut.EN_COURS,
-        ocrRawText: null,
+        ocr_raw_text: null,
+        cout_ia_estime: null,
         errorMessage: null,
       };
 
@@ -81,31 +83,36 @@ describe('UploadService', () => {
       const result = await service.handleUpload(mockFile);
 
       expect(mockRepository.create).toHaveBeenCalledWith({
+        image_url: 'uploads/menu.png',
         originalFilename: 'menu.png',
         filePath: 'uploads/menu.png',
         mimeType: 'image/png',
         statut: JobStatut.EN_COURS,
-        ocrRawText: null,
+        ocr_raw_text: null,
+        cout_ia_estime: null,
         errorMessage: null,
       });
       expect(mockRepository.save).toHaveBeenCalledWith(mockJob);
       expect(result).toEqual({
         jobId: mockJob.id,
+        status: JobStatut.EN_COURS,
         statut: JobStatut.EN_COURS,
-        message: 'Upload réussi, traitement OCR en cours',
+        message: 'Upload reçu, traitement en cours',
       });
     });
   });
 
   describe('getJobStatus', () => {
     it('devrait retourner le statut d\'un job existant', async () => {
+      const dateNow = new Date();
       const mockJob = {
         id: '123e4567-e89b-12d3-a456-426614174000',
         statut: JobStatut.TERMINE,
-        ocrRawText: 'Texte menu extrait',
+        ocr_raw_text: 'Texte menu extrait',
+        cout_ia_estime: null,
         errorMessage: null,
-        createdAt: new Date(),
-        updatedAt: new Date(),
+        created_at: dateNow,
+        updated_at: dateNow,
       };
 
       mockRepository.findOne.mockResolvedValue(mockJob);
@@ -117,11 +124,13 @@ describe('UploadService', () => {
       });
       expect(result).toEqual({
         jobId: mockJob.id,
+        status: JobStatut.TERMINE,
         statut: JobStatut.TERMINE,
         ocr_raw_text: 'Texte menu extrait',
+        cout_ia_estime: null,
         error_message: null,
-        created_at: mockJob.createdAt,
-        updated_at: mockJob.updatedAt,
+        created_at: mockJob.created_at,
+        updated_at: mockJob.updated_at,
       });
     });
 
@@ -134,3 +143,4 @@ describe('UploadService', () => {
     });
   });
 });
+

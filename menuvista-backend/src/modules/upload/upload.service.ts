@@ -14,6 +14,10 @@ import { UPLOAD_DIR } from '../../common/constants';
 import { logger } from '../../common/utils/logger';
 import { JobStatusResponse, UploadMenuResponse } from './interfaces/upload.interface';
 
+/**
+ * Service gérant le cycle de vie des uploads de photos de menus,
+ * l'enregistrement des jobs en base et le déclenchement asynchrone de l'OCR.
+ */
 @Injectable()
 export class UploadService {
   private readonly uploadPath: string;
@@ -27,6 +31,7 @@ export class UploadService {
     this.ensureUploadDir();
   }
 
+  /** S'assure que le dossier de stockage temporaire des images existe sur le disque. */
   private ensureUploadDir(): void {
     if (!existsSync(this.uploadPath)) {
       mkdirSync(this.uploadPath, { recursive: true });
@@ -35,8 +40,11 @@ export class UploadService {
   }
 
   /**
-   * Crée un job en base et démarre le traitement OCR asynchrone.
-   * Retourne immédiatement le jobId au client.
+   * Crée un job d'upload en base de données et initialise le traitement OCR en arrière-plan.
+   * Renvoyé immédiatement au client avec le jobId.
+   *
+   * @param file Fichier transmis via Multer
+   * @returns Réponse d'upload contenant le jobId et le statut initial
    */
   async handleUpload(file: Express.Multer.File): Promise<UploadMenuResponse> {
     if (!file) {
@@ -45,11 +53,13 @@ export class UploadService {
 
     try {
       const job = this.jobRepository.create({
+        image_url: file.path,
         originalFilename: file.originalname,
         filePath: file.path,
         mimeType: file.mimetype,
         statut: JobStatut.EN_COURS,
-        ocrRawText: null,
+        ocr_raw_text: null,
+        cout_ia_estime: null,
         errorMessage: null,
       });
 
@@ -60,8 +70,9 @@ export class UploadService {
 
       return {
         jobId: savedJob.id,
+        status: savedJob.statut,
         statut: savedJob.statut,
-        message: 'Upload réussi, traitement OCR en cours',
+        message: 'Upload reçu, traitement en cours',
       };
     } catch (error) {
       logger.error("Erreur lors de la création du job d'upload", {
@@ -74,7 +85,10 @@ export class UploadService {
   }
 
   /**
-   * Récupère le statut et les détails d'un job d'upload.
+   * Récupère le statut et le résultat brut d'un job à partir de son UUID.
+   *
+   * @param jobId UUID v4 du job
+   * @returns Détails et état du job d'upload
    */
   async getJobStatus(jobId: string): Promise<JobStatusResponse> {
     const job = await this.jobRepository.findOne({ where: { id: jobId } });
@@ -85,16 +99,21 @@ export class UploadService {
 
     return {
       jobId: job.id,
+      status: job.statut,
       statut: job.statut,
-      ocr_raw_text: job.ocrRawText,
-      error_message: job.errorMessage,
-      created_at: job.createdAt,
-      updated_at: job.updatedAt,
+      ocr_raw_text: job.ocr_raw_text,
+      cout_ia_estime: job.cout_ia_estime,
+      error_message: job.errorMessage ?? null,
+      created_at: job.created_at,
+      updated_at: job.updated_at,
     };
   }
 
   /**
-   * Exécute l'OCR en arrière-plan et met à jour le statut du job.
+   * Exécute l'analyse OCR en tâche de fond et met à jour l'enregistrement PostgreSQL.
+   *
+   * @param jobId Identifiant du job à mettre à jour
+   * @param imagePath Chemin d'accès vers le fichier image sur le disque
    */
   private processOcrAsync(jobId: string, imagePath: string): void {
     void (async () => {
@@ -113,7 +132,7 @@ export class UploadService {
 
         await this.jobRepository.update(jobId, {
           statut: JobStatut.TERMINE,
-          ocrRawText: extractedText,
+          ocr_raw_text: extractedText,
           errorMessage: null,
         });
 
@@ -129,3 +148,4 @@ export class UploadService {
     })();
   }
 }
+
