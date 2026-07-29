@@ -14,6 +14,7 @@ export interface JobStatusResponse {
   status?: JobStatut | string;
   statut: JobStatut | string;
   ocr_raw_text: string | null;
+  structured_data?: any | null;
   cout_ia_estime?: number | null;
   error_message: string | null;
   created_at: Date;

@@ -24,7 +24,7 @@ export class MenuUploadJob {
   id!: string;
 
   /** URL ou chemin d'accès à l'image stockée temporairement */
-  @Column({ name: 'image_url', type: 'varchar', length: 500 })
+  @Column({ name: 'image_url', type: 'varchar', length: 500, nullable: true })
   image_url!: string;
 
   /** Nom original du fichier uploadé */
@@ -58,6 +58,10 @@ export class MenuUploadJob {
     default: JobStatut.EN_COURS,
   })
   statut!: JobStatut;
+
+  /** Résultat structuré (catégories, plats) par le LLM ou le parser regex */
+  @Column({ name: 'structured_data', type: 'jsonb', nullable: true })
+  structured_data!: any | null;
 
   /** Coût IA estimé pour le traitement (en $ ou €) */
   @Column({

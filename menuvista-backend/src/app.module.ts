@@ -7,6 +7,8 @@ import { databaseConfig } from './config/database.config';
 import { UploadModule } from './modules/upload/upload.module';
 import { MenuModule } from './modules/menu/menu.module';
 import { OcrModule } from './modules/ocr/ocr.module';
+import { StructurationModule } from './modules/structuration/structuration.module';
+import { LlmModule } from './modules/llm/llm.module';
 
 @Module({
   imports: [
@@ -17,6 +19,8 @@ import { OcrModule } from './modules/ocr/ocr.module';
     MenuModule,
     UploadModule,
     OcrModule,
+    StructurationModule,
+    LlmModule,
   ],
   controllers: [AppController],
   providers: [AppService],

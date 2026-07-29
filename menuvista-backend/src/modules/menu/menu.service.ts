@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Menu } from './entities/menu.entity';
 import { MenuStatut, MenuMetadata } from './interfaces/menu.interface';
+import type { TraductionMultilingue } from './interfaces/menu.interface';
 import { logger } from '../../common/utils/logger';
 
 @Injectable()
@@ -16,7 +17,7 @@ export class MenuService {
    * Crée un menu en statut PENDING_OCR après upload de l'image source.
    */
   async createFromUpload(
-    nom: string,
+    nom: TraductionMultilingue,
     imagePath: string,
     metadata: MenuMetadata,
   ): Promise<Menu> {
@@ -28,7 +29,7 @@ export class MenuService {
     });
 
     const saved = await this.menuRepository.save(menu);
-    logger.info('Menu créé en attente OCR', { menuId: saved.id, nom });
+    logger.info('Menu créé en attente OCR', { menuId: saved.id });
     return saved;
   }
 

@@ -8,15 +8,21 @@ import {
 } from 'typeorm';
 import { Menu } from './menu.entity';
 import { Plat } from './plat.entity';
+import type { TraductionMultilingue } from '../interfaces/menu.interface';
 
 @Entity('categories')
 export class Categorie {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 255 })
-  nom: string;
+  /**
+   * Nom de la catégorie en plusieurs langues.
+   * ex: { ar: "المقبلات", fr: "Entrées", en: "Starters" }
+   */
+  @Column({ type: 'jsonb' })
+  nom: TraductionMultilingue;
 
+  /** Ordre d'affichage de la catégorie dans le menu. */
   @Column({ type: 'int', default: 0 })
   ordre: number;
 

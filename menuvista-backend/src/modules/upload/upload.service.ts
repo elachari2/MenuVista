@@ -8,7 +8,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
-import { OcrService } from '../ocr/ocr.service';
+import { LlmService } from '../llm/llm.service';
 import { MenuUploadJob, JobStatut } from '../../entities/menu-upload-job.entity';
 import { UPLOAD_DIR } from '../../common/constants';
 import { logger } from '../../common/utils/logger';
@@ -25,7 +25,7 @@ export class UploadService {
   constructor(
     @InjectRepository(MenuUploadJob)
     private readonly jobRepository: Repository<MenuUploadJob>,
-    private readonly ocrService: OcrService,
+    private readonly llmService: LlmService,
   ) {
     this.uploadPath = join(process.cwd(), UPLOAD_DIR);
     this.ensureUploadDir();
@@ -59,6 +59,7 @@ export class UploadService {
         mimeType: file.mimetype,
         statut: JobStatut.EN_COURS,
         ocr_raw_text: null,
+        structured_data: null,
         cout_ia_estime: null,
         errorMessage: null,
       });
@@ -102,6 +103,7 @@ export class UploadService {
       status: job.statut,
       statut: job.statut,
       ocr_raw_text: job.ocr_raw_text,
+      structured_data: job.structured_data,
       cout_ia_estime: job.cout_ia_estime,
       error_message: job.errorMessage ?? null,
       created_at: job.created_at,
@@ -118,32 +120,24 @@ export class UploadService {
   private processOcrAsync(jobId: string, imagePath: string): void {
     void (async () => {
       try {
-        const result = await this.ocrService.extractText(imagePath);
-        const extractedText = result.text ? result.text.trim() : '';
-
-        if (!extractedText) {
-          await this.jobRepository.update(jobId, {
-            statut: JobStatut.ECHEC,
-            errorMessage: 'Texte vide extrait par l\'OCR',
-          });
-          logger.warn('OCR terminé avec un texte vide', { jobId });
-          return;
-        }
+        // Extraction complète (Texte + Structure) via GPT-4o-mini Vision
+        const visionResult = await this.llmService.structureMenuFromImage(imagePath);
 
         await this.jobRepository.update(jobId, {
           statut: JobStatut.TERMINE,
-          ocr_raw_text: extractedText,
+          ocr_raw_text: visionResult.raw_text,
+          structured_data: visionResult.structured_data as any,
           errorMessage: null,
         });
 
-        logger.info('Job d\'upload mis à jour avec succès après OCR', { jobId });
+        logger.info('Job d\'upload mis à jour avec succès après Vision LLM', { jobId });
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
         await this.jobRepository.update(jobId, {
           statut: JobStatut.ECHEC,
-          errorMessage: message || 'Échec de l\'extraction OCR',
+          errorMessage: message || 'Échec de l\'extraction Vision LLM',
         });
-        logger.error('Échec de l\'OCR pour le job', { jobId, error: message });
+        logger.error('Échec de la structuration Vision pour le job', { jobId, error: message });
       }
     })();
   }

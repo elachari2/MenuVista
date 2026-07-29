@@ -2,13 +2,13 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { UploadService } from './upload.service';
-import { OcrService } from '../ocr/ocr.service';
+import { LlmService } from '../llm/llm.service';
 import { MenuUploadJob, JobStatut } from '../../entities/menu-upload-job.entity';
 
 describe('UploadService', () => {
   let service: UploadService;
   let repository: any;
-  let ocrService: any;
+  let llmService: any;
 
   const mockRepository = {
     create: jest.fn(),
@@ -17,8 +17,8 @@ describe('UploadService', () => {
     update: jest.fn(),
   };
 
-  const mockOcrService = {
-    extractText: jest.fn(),
+  const mockLlmService = {
+    structureMenuFromImage: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -32,15 +32,15 @@ describe('UploadService', () => {
           useValue: mockRepository,
         },
         {
-          provide: OcrService,
-          useValue: mockOcrService,
+          provide: LlmService,
+          useValue: mockLlmService,
         },
       ],
     }).compile();
 
     service = module.get<UploadService>(UploadService);
     repository = module.get(getRepositoryToken(MenuUploadJob));
-    ocrService = module.get<OcrService>(OcrService);
+    llmService = module.get<LlmService>(LlmService);
   });
 
   it('devrait être défini', () => {
@@ -75,9 +75,9 @@ describe('UploadService', () => {
 
       mockRepository.create.mockReturnValue(mockJob);
       mockRepository.save.mockResolvedValue(mockJob);
-      mockOcrService.extractText.mockResolvedValue({
-        text: 'Menu Pizza Pasta',
-        confidence: 90,
+      mockLlmService.structureMenuFromImage.mockResolvedValue({
+        raw_text: 'Menu Pizza Pasta',
+        structured_data: { categories: [], stats: {} },
       });
 
       const result = await service.handleUpload(mockFile);
@@ -89,6 +89,7 @@ describe('UploadService', () => {
         mimeType: 'image/png',
         statut: JobStatut.EN_COURS,
         ocr_raw_text: null,
+        structured_data: null,
         cout_ia_estime: null,
         errorMessage: null,
       });

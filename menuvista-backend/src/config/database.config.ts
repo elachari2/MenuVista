@@ -3,6 +3,7 @@ import { Menu } from '../modules/menu/entities/menu.entity';
 import { Categorie } from '../modules/menu/entities/categorie.entity';
 import { Plat } from '../modules/menu/entities/plat.entity';
 import { MenuUploadJob } from '../entities/menu-upload-job.entity';
+import { Restaurant } from '../modules/restaurant/entities/restaurant.entity';
 
 /**
  * Configuration TypeORM pour PostgreSQL.
@@ -15,7 +16,7 @@ export const databaseConfig = (): TypeOrmModuleOptions => ({
   username: process.env.DB_USER || 'menuvista',
   password: process.env.DB_PASSWORD || 'menuvista123',
   database: process.env.DB_NAME || 'menuvista_db',
-  entities: [Menu, Categorie, Plat, MenuUploadJob],
+  entities: [Restaurant, Menu, Categorie, Plat, MenuUploadJob],
   synchronize: process.env.NODE_ENV !== 'production',
   logging: process.env.NODE_ENV !== 'production',
 });

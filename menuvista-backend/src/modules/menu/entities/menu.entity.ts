@@ -5,23 +5,29 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
   OneToMany,
+  ManyToOne,
+  JoinColumn,
 } from 'typeorm';
 import { Categorie } from './categorie.entity';
-import { MenuStatut, MenuMetadata, MenuTraductions } from '../interfaces/menu.interface';
+import { MenuStatut } from '../interfaces/menu.interface';
+import type { MenuMetadata, TraductionMultilingue } from '../interfaces/menu.interface';
+import { Restaurant } from '../../restaurant/entities/restaurant.entity';
 
 @Entity('menus')
 export class Menu {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ type: 'varchar', length: 255 })
-  nom: string;
+  /**
+   * Nom du menu en plusieurs langues.
+   * ex: { ar: "قائمة الطعام", fr: "Menu du jour", en: "Daily menu" }
+   */
+  @Column({ type: 'jsonb' })
+  nom: TraductionMultilingue;
 
-  @Column({ type: 'varchar', length: 255, nullable: true })
-  restaurant: string | null;
-
-  @Column({ type: 'text', nullable: true })
-  description: string | null;
+  /** Description multilingue du menu. */
+  @Column({ type: 'jsonb', nullable: true })
+  description: TraductionMultilingue | null;
 
   /** Chemin local ou URL CDN de l'image source uploadée. */
   @Column({ type: 'varchar', length: 500, nullable: true })
@@ -39,10 +45,18 @@ export class Menu {
   statut: MenuStatut;
 
   @Column({ type: 'jsonb', nullable: true })
-  traductions: MenuTraductions | null;
-
-  @Column({ type: 'jsonb', nullable: true })
   metadata: MenuMetadata | null;
+
+  /** FK vers le restaurant propriétaire. */
+  @ManyToOne(() => Restaurant, (restaurant) => restaurant.menus, {
+    nullable: true,
+    onDelete: 'SET NULL',
+  })
+  @JoinColumn({ name: 'restaurant_id' })
+  restaurant: Restaurant | null;
+
+  @Column({ name: 'restaurant_id', type: 'uuid', nullable: true })
+  restaurantId: string | null;
 
   @OneToMany(() => Categorie, (categorie) => categorie.menu, { cascade: true })
   categories: Categorie[];
