@@ -13,6 +13,7 @@ import { diskStorage } from 'multer';
 import { extname } from 'path';
 import { randomUUID } from 'crypto';
 import { UploadService } from './upload.service';
+import { ImageValidationService } from './image-validation.service';
 import {
   ALLOWED_MIME_TYPES,
   MAX_FILE_SIZE_BYTES,
@@ -21,7 +22,10 @@ import {
 
 @Controller('menus')
 export class UploadController {
-  constructor(private readonly uploadService: UploadService) {}
+  constructor(
+    private readonly uploadService: UploadService,
+    private readonly imageValidationService: ImageValidationService,
+  ) {}
 
   /**
    * S1-02: POST /api/v1/menus/upload
@@ -55,9 +59,13 @@ export class UploadController {
     }),
   )
   async uploadMenu(@UploadedFile() file?: Express.Multer.File) {
-    if (!file) {
+    if (!file || !file.path) {
       throw new BadRequestException('Aucun fichier fourni ou format invalide');
     }
+
+    // Validation approfondie des magic bytes via Sharp (sécurité anti-upload malveillant)
+    await this.imageValidationService.validateImageFile(file.path, file.size);
+
     return this.uploadService.handleUpload(file);
   }
 

@@ -2,15 +2,21 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException } from '@nestjs/common';
 import { UploadController } from './upload.controller';
 import { UploadService } from './upload.service';
+import { ImageValidationService } from './image-validation.service';
 import { JobStatut } from '../../entities/menu-upload-job.entity';
 
 describe('UploadController', () => {
   let controller: UploadController;
   let service: any;
+  let imageValidationService: any;
 
   const mockUploadService = {
     handleUpload: jest.fn(),
     getJobStatus: jest.fn(),
+  };
+
+  const mockImageValidationService = {
+    validateImageFile: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -23,11 +29,16 @@ describe('UploadController', () => {
           provide: UploadService,
           useValue: mockUploadService,
         },
+        {
+          provide: ImageValidationService,
+          useValue: mockImageValidationService,
+        },
       ],
     }).compile();
 
     controller = module.get<UploadController>(UploadController);
     service = module.get<UploadService>(UploadService);
+    imageValidationService = module.get<ImageValidationService>(ImageValidationService);
   });
 
   it('devrait être défini', () => {
@@ -35,11 +46,12 @@ describe('UploadController', () => {
   });
 
   describe('uploadMenu', () => {
-    it('devrait appeler service.handleUpload si le fichier est présent', async () => {
+    it('devrait valider le fichier et appeler service.handleUpload si le fichier est présent', async () => {
       const mockFile = {
         originalname: 'test.jpg',
         path: 'uploads/test.jpg',
         mimetype: 'image/jpeg',
+        size: 5000,
       } as Express.Multer.File;
 
       const expectedResponse = {
@@ -52,6 +64,10 @@ describe('UploadController', () => {
 
       const result = await controller.uploadMenu(mockFile);
 
+      expect(mockImageValidationService.validateImageFile).toHaveBeenCalledWith(
+        'uploads/test.jpg',
+        5000,
+      );
       expect(mockUploadService.handleUpload).toHaveBeenCalledWith(mockFile);
       expect(result).toEqual(expectedResponse);
     });
@@ -60,6 +76,28 @@ describe('UploadController', () => {
       await expect(controller.uploadMenu(undefined)).rejects.toThrow(
         BadRequestException,
       );
+    });
+
+    it('devrait lever une BadRequestException si le fichier est null', async () => {
+      await expect(controller.uploadMenu(null as any)).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('devrait propager une BadRequestException si la validation magic bytes échoue', async () => {
+      const mockFile = {
+        originalname: 'virus.jpg',
+        path: 'uploads/virus.jpg',
+        mimetype: 'image/jpeg',
+        size: 1000,
+      } as Express.Multer.File;
+
+      mockImageValidationService.validateImageFile.mockRejectedValueOnce(
+        new BadRequestException('Fichier image invalide ou corrompu'),
+      );
+
+      await expect(controller.uploadMenu(mockFile)).rejects.toThrow(BadRequestException);
+      expect(mockUploadService.handleUpload).not.toHaveBeenCalled();
     });
   });
 

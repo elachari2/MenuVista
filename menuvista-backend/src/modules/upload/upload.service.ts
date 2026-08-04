@@ -9,6 +9,7 @@ import { Repository } from 'typeorm';
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import { LlmService } from '../llm/llm.service';
+import { MenuService } from '../menu/menu.service';
 import { MenuUploadJob, JobStatut } from '../../entities/menu-upload-job.entity';
 import { UPLOAD_DIR } from '../../common/constants';
 import { logger } from '../../common/utils/logger';
@@ -26,6 +27,7 @@ export class UploadService {
     @InjectRepository(MenuUploadJob)
     private readonly jobRepository: Repository<MenuUploadJob>,
     private readonly llmService: LlmService,
+    private readonly menuService: MenuService,
   ) {
     this.uploadPath = join(process.cwd(), UPLOAD_DIR);
     this.ensureUploadDir();
@@ -98,8 +100,11 @@ export class UploadService {
       throw new NotFoundException(`Job d'upload non trouvé avec l'id: ${jobId}`);
     }
 
+    const menu = await this.menuService.findByJobId(jobId);
+
     return {
       jobId: job.id,
+      menuId: menu?.id ?? null,
       status: job.statut,
       statut: job.statut,
       ocr_raw_text: job.ocr_raw_text,
@@ -119,9 +124,36 @@ export class UploadService {
    */
   private processOcrAsync(jobId: string, imagePath: string): void {
     void (async () => {
+      let createdMenuId: string | null = null;
       try {
-        // Extraction complète (Texte + Structure) via GPT-4o-mini Vision
+        // Extraction complète (Texte + Structure) 100% directe via Vision LLM
         const visionResult = await this.llmService.structureMenuFromImage(imagePath);
+
+        const job = await this.jobRepository.findOne({ where: { id: jobId } });
+        const menuNom = job?.originalFilename
+          ? job.originalFilename.replace(/\.[^/.]+$/, '')
+          : 'Menu du restaurant';
+
+        const createdMenu = await this.menuService.createFromUpload(
+          { fr: menuNom },
+          imagePath,
+          {
+            source: 'upload',
+            originalFilename: job?.originalFilename,
+            mimeType: job?.mimeType,
+          },
+          jobId,
+        );
+        createdMenuId = createdMenu.id;
+
+        await this.menuService.updateOcrResult(createdMenu.id, visionResult.raw_text);
+
+        await this.menuService.saveStructuredMenu(
+          createdMenu.id,
+          visionResult.structured_data,
+          visionResult.devise,
+          visionResult.enriched_dto,
+        );
 
         await this.jobRepository.update(jobId, {
           statut: JobStatut.TERMINE,
@@ -130,9 +162,15 @@ export class UploadService {
           errorMessage: null,
         });
 
-        logger.info('Job d\'upload mis à jour avec succès après Vision LLM', { jobId });
+        logger.info(
+          'Job d\'upload et Menu structuré sauvegardés avec succès',
+          { jobId, menuId: createdMenu.id },
+        );
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
+        if (createdMenuId) {
+          await this.menuService.markAsError(createdMenuId, message).catch(() => {});
+        }
         await this.jobRepository.update(jobId, {
           statut: JobStatut.ECHEC,
           errorMessage: message || 'Échec de l\'extraction Vision LLM',

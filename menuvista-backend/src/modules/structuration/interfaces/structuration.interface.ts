@@ -1,7 +1,9 @@
 /** Résultat d'un plat parsé depuis le texte OCR brut. */
 export interface ParsedPlat {
   nom: string;
+  nom_ar?: string | null;
   prix: number | null;
+  devise?: string | null;
   /** Flag d'incertitude pour révision humaine. */
   incertitude?: 'prix_manquant' | 'ligne_bruitee';
 }

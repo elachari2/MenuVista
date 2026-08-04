@@ -258,4 +258,77 @@ Tajine 65
     expect(result.categories[0].plats[0].prix).toBe(25);
     expect(result.categories[0].plats[2].prix).toBe(65);
   });
+
+  it('devrait parser les prix en début de ligne avec devise', () => {
+    const ocrText = `
+PLATS
+85 DH Couscous Royal
+12.50 EUR Salade niçoise
+    `.trim();
+
+    const result = service.parse(ocrText);
+    const plats = result.categories[0].plats;
+
+    expect(plats[0]).toEqual({ nom: 'Couscous Royal', prix: 85 });
+    expect(plats[1]).toEqual({ nom: 'Salade niçoise', prix: 12.5 });
+  });
+
+  it('devrait parser les prix avec devise en préfixe (AED)', () => {
+    const ocrText = `
+SHAWARMA
+AED. 14/27 SHAWARMA PLATE
+AED 7.00 SHAWARMA SANDWICH
+    `.trim();
+
+    const result = service.parse(ocrText);
+    const plats = result.categories[0].plats;
+
+    expect(plats[0]).toEqual({ nom: 'SHAWARMA PLATE', prix: 14 });
+    expect(plats[1]).toEqual({ nom: 'SHAWARMA SANDWICH', prix: 7 });
+  });
+
+  it('devrait parser les lignes avec code article', () => {
+    const ocrText = `
+MENU
+315. SHAWARMA 7.00
+316. TURKEY SHAWARMA 12.00 AED
+    `.trim();
+
+    const result = service.parse(ocrText);
+    const plats = result.categories[0].plats;
+
+    expect(plats[0]).toEqual({ nom: 'SHAWARMA', prix: 7 });
+    expect(plats[1]).toEqual({ nom: 'TURKEY SHAWARMA', prix: 12 });
+  });
+
+  it('devrait détecter la devise dominante dans le texte OCR', () => {
+    const ocrText = `
+SHAWARMA
+AED 7.00 Sandwich
+AED 12.00 Plate
+AED 15.00 Special
+    `.trim();
+
+    expect(service.detectDevise(ocrText)).toBe('AED');
+  });
+
+  it('devrait parser les catégories en arabe et les prix avec espaces OCR', () => {
+    const ocrText = `
+المقبلات
+سلطة قيصر 45 . 50 DH
+حساء اليوم 30 , 00 DH
+
+الأطباق الرئيسية
+طاجين دجاج 65 DH
+    `.trim();
+
+    const result = service.parse(ocrText);
+
+    expect(result.categories).toHaveLength(2);
+    expect(result.categories[0].nom).toBe('المقبلات');
+    expect(result.categories[0].plats[0].prix).toBe(45.5);
+    expect(result.categories[0].plats[1].prix).toBe(30);
+    expect(result.categories[1].nom).toBe('الأطباق الرئيسية');
+    expect(result.categories[1].plats[0].prix).toBe(65);
+  });
 });

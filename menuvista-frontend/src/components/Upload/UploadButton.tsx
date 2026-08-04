@@ -1,38 +1,50 @@
 import React from 'react';
-import { Button } from '../UI/Button';
-import { Spinner } from '../UI/Spinner';
-import { ArrowRight } from 'lucide-react';
+import { Loader2, ArrowRight } from 'lucide-react';
 
 interface UploadButtonProps {
   onClick: () => void;
-  disabled?: boolean;
-  isLoading?: boolean;
+  disabled: boolean;
+  isLoading: boolean;
 }
 
-export const UploadButton: React.FC<UploadButtonProps> = ({
-  onClick,
-  disabled,
-  isLoading,
-}) => {
+export const UploadButton: React.FC<UploadButtonProps> = ({ onClick, disabled, isLoading }) => {
+  const isDisabled = disabled || isLoading;
+
   return (
-    <Button
-      variant="primary"
-      size="lg"
+    <button
       onClick={onClick}
-      disabled={disabled || isLoading}
-      style={{ width: '100%' }}
+      disabled={isDisabled}
+      style={{
+        width: '100%',
+        padding: '0.875rem 1.5rem',
+        backgroundColor: isDisabled ? 'var(--color-gris-doux)' : 'var(--color-orange-vif)',
+        color: isDisabled ? 'var(--color-texte-secondaire)' : '#fff',
+        border: 'none',
+        borderRadius: 'var(--radius-md)',
+        fontFamily: 'var(--font-sans)',
+        fontWeight: 600,
+        fontSize: '1rem',
+        cursor: isDisabled ? 'not-allowed' : 'pointer',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: '0.5rem',
+        transition: 'all 0.2s ease',
+        boxShadow: isDisabled ? 'none' : 'var(--shadow-button)',
+        letterSpacing: '0.01em',
+      }}
     >
       {isLoading ? (
         <>
-          <Spinner color="#FFFFFF" size={20} />
-          <span>Lancement de l'analyse...</span>
+          <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} />
+          Traitement OCR en cours…
         </>
       ) : (
         <>
-          <span>Lancer l'analyse</span>
+          Analyser le menu
           <ArrowRight size={18} />
         </>
       )}
-    </Button>
+    </button>
   );
 };

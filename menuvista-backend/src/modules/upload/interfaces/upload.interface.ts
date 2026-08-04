@@ -11,6 +11,7 @@ export interface UploadMenuResponse {
 /** Réponse renvoyée lors du GET /api/v1/menus/jobs/:jobId */
 export interface JobStatusResponse {
   jobId: string;
+  menuId?: string | null;
   status?: JobStatut | string;
   statut: JobStatut | string;
   ocr_raw_text: string | null;

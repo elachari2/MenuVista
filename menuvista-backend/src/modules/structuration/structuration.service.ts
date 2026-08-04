@@ -12,57 +12,53 @@ import type {
  *
  * Prend en entrée le texte brut extrait par Tesseract et produit
  * un tableau structuré de catégories + plats via regex et heuristiques.
- *
- * Heuristiques de détection :
- * - **Catégorie** : ligne en MAJUSCULES, ligne suivie de tirets/underscores,
- *   ligne courte sans prix, ou ligne précédée d'une ligne vide.
- * - **Plat** : ligne contenant un nom + un prix (regex sur DH, MAD, €, DA, chiffres en fin de ligne).
- * - **Incertitude** : prix absent → 'prix_manquant', caractères OCR bruités → 'ligne_bruitee'.
  */
 @Injectable()
 export class StructurationService {
-  // ─── Regex Patterns ──────────────────────────────────────────────────────
+  private static readonly DEVISES =
+    'DH|MAD|€|EUR|DA|DNT|TND|AED|USD|SAR|QAR|KWD|BHD|OMR|\\$|£|GBP';
 
-  /**
-   * Regex pour extraire un plat avec prix.
-   * Capture : (nom) ... (prix) (devise optionnelle)
-   *
-   * Exemples matchés :
-   *   "Couscous Royal ........ 85 DH"
-   *   "Salade César          12,50€"
-   *   "Tajine poulet 45"
-   *   "Harira ---- 15 MAD"
-   *   "Burger classique...........55.00 DA"
-   */
-  private readonly PRIX_REGEX =
-    /^(.+?)\s*[.\-–—_]{0,50}\s+(\d{1,6}[.,]\d{1,2}|\d{1,6})\s*(DH|MAD|€|EUR|DA|DNT|TND)?\s*$/i;
+  private static readonly PRIX_NUM =
+    '\\d{1,6}(?:\\s*[.,]\\s*\\d{1,2})?(?:\\s*\\/\\s*\\d{1,6}(?:\\s*[.,]\\s*\\d{1,2})?)?';
 
-  /**
-   * Regex pour détecter un séparateur visuel (ligne de tirets, underscores, etc.)
-   * qui précède souvent un titre de catégorie.
-   */
+  /** Nom suivi d'un séparateur visuel puis d'un prix en fin de ligne. */
+  private readonly PRIX_FIN_REGEX = new RegExp(
+    `^(.+?)\\s*[.\\-–—_\\t]{0,50}\\s+(${StructurationService.PRIX_NUM})\\s*(${StructurationService.DEVISES})?\\s*$`,
+    'i',
+  );
+
+  /** Prix (et devise optionnelle) en début de ligne, suivi du nom. */
+  private readonly PRIX_DEBUT_REGEX = new RegExp(
+    `^(${StructurationService.PRIX_NUM})\\s*(${StructurationService.DEVISES})?\\s+(.+)$`,
+    'i',
+  );
+
+  /** Devise en préfixe : "AED. 14/27 SHAWARMA PLATE". */
+  private readonly PRIX_PREFIX_REGEX = new RegExp(
+    `^(${StructurationService.DEVISES})\\.?\\s+(${StructurationService.PRIX_NUM})\\s+(.+)$`,
+    'i',
+  );
+
+  /** Code article : "315. SHAWARMA 7.00". */
+  private readonly PRIX_CODE_REGEX = new RegExp(
+    `^(\\d+)\\.\\s+(.+?)\\s+(${StructurationService.PRIX_NUM})\\s*(${StructurationService.DEVISES})?\\s*$`,
+    'i',
+  );
+
   private readonly SEPARATEUR_REGEX = /^[\s\-–—_=*.#~]{3,}$/;
 
-  /**
-   * Regex pour détecter les lignes trop bruitées par l'OCR.
-   * Plus de 30% de caractères spéciaux non-alphanumériques → bruité.
-   */
-  private readonly BRUIT_REGEX = /[^a-zA-Z0-9àâäéèêëïîôùûüÿçÀÂÄÉÈÊËÏÎÔÙÛÜŸÇ\u0600-\u06FF\s.,;:!?'\-–—€()\/\d]/g;
+  private readonly BRUIT_REGEX =
+    /[^a-zA-Z0-9àâäéèêëïîôùûüÿçÀÂÄÉÈÊËÏÎÔÙÛÜŸÇ\u0600-\u06FF\s.,;:!?'\-–—€$£()\/\t\d]/g;
 
-  /**
-   * Regex pour détecter les lignes en MAJUSCULES (potentielle catégorie).
-   * Au moins 2 lettres majuscules consécutives, pas de minuscules.
-   */
-  private readonly MAJUSCULES_REGEX = /^[^a-zàâäéèêëïîôùûüÿç]*[A-ZÀÂÄÉÈÊËÏÎÔÙÛÜŸÇ]{2,}[^a-zàâäéèêëïîôùûüÿç]*$/;
+  private readonly MAJUSCULES_REGEX =
+    /^[^a-zàâäéèêëïîôùûüÿç]*[A-ZÀÂÄÉÈÊËÏÎÔÙÛÜŸÇ]{2,}[^a-zàâäéèêëïîôùûüÿç]*$/;
 
-  // ─── Public API ──────────────────────────────────────────────────────────
+  private readonly MOTS_CATEGORIE =
+    /^(?:entr[eé]es?(?:\s+pour\s+patienter)?|starters?|mains?|plats?(?:\s+principaux)?|desserts?|boissons?|drinks?|beverages?|menu|salades?|sandwiches?|shawarma|paratha(?:\s+sandwiches)?|grillades?|grills?|pizzas?|pastas?|pâtes(?:\s+et\s+risottos)?|soupes?|soups?|breakfast|brunch|specials?|cocktails?|vins?|fromages?|assiettes?|tagines?|couscous|tapas|sides|poissons?|seafood|viandes?(?:\s+matur[eé]es(?:\s+qualit[eé]\s+extra)?)?|sauces(?:,\s*jus)?(?:\s*&\s*garnitures)?|burger|coffee(?:\s+specialties)?|not\s+coffee|a\s+cheeky\s+bite|fancy\s+something\s+extra|المقبلات|الأطباق(?:\s+الرئيسية)?|أطباق(?:\s+رئيسية)?|السلطات|المشروبات|الحلويات|المشويات|بيتزا|السندويشات|الوجبات|شاورما|طواجن)$/i;
 
-  /**
-   * Transforme le texte OCR brut en structure exploitable.
-   *
-   * @param ocrRawText Texte brut extrait par Tesseract
-   * @returns Résultat structuré avec catégories, plats et statistiques
-   */
+  private readonly MOTS_OPTION =
+    /garniture|accompagnement|sauce\s+au|au\s+choix|servi\s+avec|suppl[eé]ment|option|inclus/i;
+
   parse(ocrRawText: string): StructurationResult {
     if (!ocrRawText || ocrRawText.trim().length === 0) {
       logger.warn('Texte OCR vide fourni au service de structuration');
@@ -83,29 +79,23 @@ export class StructurationService {
       const ligneBrute = lignes[i];
       const ligne = ligneBrute.trim();
 
-      // ── Ligne vide → séparateur naturel de section ──
       if (ligne.length === 0) {
         continue;
       }
 
-      // ── Séparateur visuel (------, ======, ******) ──
       if (this.estSeparateur(ligne)) {
         totalLignesIgnorees++;
         continue;
       }
 
-      // ── Ligne trop bruitée par l'OCR ──
       if (this.estLigneBruitee(ligne)) {
         totalLignesBruitees++;
-
-        // On essaie quand même d'extraire un plat avec prix
         const platBruite = this.extrairePlat(ligne);
         if (platBruite) {
           platBruite.incertitude = 'ligne_bruitee';
           if (categorieActuelle) {
             categorieActuelle.plats.push(platBruite);
           } else {
-            // Pas encore de catégorie → créer "Sans catégorie"
             categorieActuelle = { nom: 'Sans catégorie', plats: [platBruite] };
             categories.push(categorieActuelle);
           }
@@ -115,11 +105,15 @@ export class StructurationService {
         continue;
       }
 
-      // ── Essayer d'extraire un plat (nom + prix) ──
+      if (this.estCategorie(ligne, lignes, i)) {
+        categorieActuelle = { nom: this.nettoyerNomCategorie(ligne), plats: [] };
+        categories.push(categorieActuelle);
+        continue;
+      }
+
       const plat = this.extrairePlat(ligne);
-      if (plat) {
+      if (plat && plat.prix !== null) {
         if (!categorieActuelle) {
-          // Aucune catégorie détectée avant ce plat → créer "Sans catégorie"
           categorieActuelle = { nom: 'Sans catégorie', plats: [] };
           categories.push(categorieActuelle);
         }
@@ -127,17 +121,36 @@ export class StructurationService {
         continue;
       }
 
-      // ── Détecter si la ligne est une catégorie ──
-      if (this.estCategorie(ligne, lignes, i)) {
-        categorieActuelle = { nom: this.nettoyerNomCategorie(ligne), plats: [] };
-        categories.push(categorieActuelle);
+      // Lookahead: Si la ligne actuelle n'a pas de prix mais que la ligne suivante est un PRIX ISOLÉ (ex: "14.50 DH" ou "15")
+      if (i + 1 < lignes.length && !this.estCategorie(lignes[i + 1].trim(), lignes, i + 1)) {
+        const ligneSuivante = lignes[i + 1].trim();
+        const isStandalonePrice = /^(?:(?:Dhs?|MAD|DH|€|EUR|DA|DNT|TND|AED|USD|SAR|QAR|KWD|BHD|OMR|\$|£|GBP)\.?\s*)?\d{1,4}(?:[.,]\d{1,2})?\s*(?:Dhs?|MAD|DH|€|EUR|DA|DNT|TND|AED|USD|SAR|QAR|KWD|BHD|OMR|\$|£|GBP)?$/i.test(ligneSuivante);
+        if (isStandalonePrice) {
+          const combinedPlat = this.extrairePlat(`${ligne} ${ligneSuivante}`);
+          if (combinedPlat && combinedPlat.prix !== null) {
+            if (!categorieActuelle) {
+              categorieActuelle = { nom: 'Sans catégorie', plats: [] };
+              categories.push(categorieActuelle);
+            }
+            categorieActuelle.plats.push(combinedPlat);
+            i++; // Consommer la ligne suivante (prix)
+            continue;
+          }
+        }
+      }
+
+      if (plat) {
+        if (!categorieActuelle) {
+          categorieActuelle = { nom: 'Sans catégorie', plats: [] };
+          categories.push(categorieActuelle);
+        }
+        categorieActuelle.plats.push(plat);
         continue;
       }
 
-      // ── Ligne restante : probablement un plat sans prix ──
       if (ligne.length >= 3) {
         const platSansPrix: ParsedPlat = {
-          nom: ligne,
+          nom: this.nettoyerNomPlat(ligne),
           prix: null,
           incertitude: 'prix_manquant',
         };
@@ -151,7 +164,6 @@ export class StructurationService {
       }
     }
 
-    // Supprimer les catégories vides
     const categoriesFiltrees = categories.filter((c) => c.plats.length > 0);
 
     const stats = this.buildStats(
@@ -172,101 +184,181 @@ export class StructurationService {
     return { categories: categoriesFiltrees, stats };
   }
 
-  // ─── Détection de catégories ─────────────────────────────────────────────
+  /** Détecte la devise dominante dans le texte OCR brut. */
+  detectDevise(ocrRawText: string): string {
+    const scores: Record<string, number> = {
+      AED: 0,
+      DH: 0,
+      EUR: 0,
+      USD: 0,
+      SAR: 0,
+      TND: 0,
+      DNT: 0,
+      DA: 0,
+    };
 
-  /**
-   * Détermine si une ligne est un titre de catégorie via heuristiques :
-   * 1. Ligne en MAJUSCULES (ex: "ENTRÉES", "PLATS PRINCIPAUX")
-   * 2. Ligne suivie d'un séparateur (------)
-   * 3. Ligne courte (< 40 car) sans prix et sans chiffres
-   * 4. Ligne précédée d'une ligne vide et courte
-   */
+    const patterns: Array<{ re: RegExp; code: string; weight?: number }> = [
+      { re: /\bAED\b/gi, code: 'AED' },
+      { re: /\bSAR\b/gi, code: 'SAR' },
+      { re: /\bUSD\b|\$/g, code: 'USD' },
+      { re: /\bEUR\b|€/g, code: 'EUR' },
+      { re: /\bMAD\b|\bDH\b/gi, code: 'DH' },
+      { re: /\bTND\b/gi, code: 'TND' },
+      { re: /\bDNT\b/gi, code: 'DNT' },
+      { re: /\bDA\b/gi, code: 'DA', weight: 0.5 },
+    ];
+
+    for (const { re, code, weight = 1 } of patterns) {
+      const matches = ocrRawText.match(re);
+      if (matches) {
+        scores[code] += matches.length * weight;
+      }
+    }
+
+    const best = Object.entries(scores).sort((a, b) => b[1] - a[1])[0];
+    return best && best[1] > 0 ? best[0] : 'DH';
+  }
+
   private estCategorie(ligne: string, lignes: string[], index: number): boolean {
-    // Trop longue pour être un titre de catégorie
-    if (ligne.length > 60) return false;
+    if (ligne.length > 50) return false;
 
-    // 1. Ligne en MAJUSCULES (au moins 2 lettres)
-    if (this.MAJUSCULES_REGEX.test(ligne) && ligne.length >= 2) {
+    if (this.MOTS_OPTION.test(ligne)) return false;
+
+    if (this.extrairePlat(ligne)) return false;
+
+    if (this.MOTS_CATEGORIE.test(ligne)) {
       return true;
     }
 
-    // 2. Ligne suivie d'un séparateur visuel
+    if (this.MAJUSCULES_REGEX.test(ligne) && ligne.length >= 3 && ligne.length <= 40) {
+      const ligneSuivante =
+        index + 1 < lignes.length ? lignes[index + 1].trim() : '';
+      if (
+        ligneSuivante.length === 0 ||
+        this.estSeparateur(ligneSuivante) ||
+        this.extrairePlat(ligneSuivante) !== null
+      ) {
+        return true;
+      }
+    }
+
     if (index + 1 < lignes.length && this.estSeparateur(lignes[index + 1].trim())) {
       return true;
     }
 
-    // 3. Ligne courte sans chiffres (pas un plat)
-    if (ligne.length <= 35 && !/\d/.test(ligne)) {
-      // Vérifier qu'elle est précédée d'une ligne vide ou est la première ligne
-      const lignePrecedente = index > 0 ? lignes[index - 1].trim() : '';
-      if (index === 0 || lignePrecedente.length === 0 || this.estSeparateur(lignePrecedente)) {
-        return true;
-      }
+    if (ligne.endsWith(':') && ligne.length <= 40) {
+      return true;
     }
 
     return false;
   }
 
-  // ─── Extraction de plats ─────────────────────────────────────────────────
-
-  /**
-   * Tente d'extraire un plat (nom + prix) depuis une ligne.
-   * Retourne null si la ligne ne correspond pas au pattern d'un plat.
-   */
   private extrairePlat(ligne: string): ParsedPlat | null {
-    const match = ligne.match(this.PRIX_REGEX);
-    if (!match) return null;
+    const attempts: Array<{ nom: string; prixRaw: string }> = [];
 
-    const nom = match[1].trim();
-    const prixStr = match[2].replace(',', '.');
-    const prix = parseFloat(prixStr);
+    const fin = ligne.match(this.PRIX_FIN_REGEX);
+    if (fin) attempts.push({ nom: fin[1], prixRaw: fin[2] });
 
-    // Nom trop court ou prix aberrant → ignorer
-    if (nom.length < 2 || isNaN(prix)) return null;
+    const debut = ligne.match(this.PRIX_DEBUT_REGEX);
+    if (debut) attempts.push({ nom: debut[3], prixRaw: debut[1] });
 
-    return {
-      nom,
-      prix,
-    };
+    const prefix = ligne.match(this.PRIX_PREFIX_REGEX);
+    if (prefix) attempts.push({ nom: prefix[3], prixRaw: prefix[2] });
+
+    const code = ligne.match(this.PRIX_CODE_REGEX);
+    if (code) attempts.push({ nom: code[2], prixRaw: code[3] });
+
+    for (const attempt of attempts) {
+      const nom = this.nettoyerNomPlat(attempt.nom);
+      const prix = this.parsePrix(attempt.prixRaw);
+      if (nom.length >= 2 && prix !== null) {
+        return { nom, prix };
+      }
+    }
+
+    // Fallback: Recherche de prix + devise n'importe où dans la ligne
+    const inlinePrixMatch = ligne.match(
+      /(?:(?:DHS?|MAD|€|EUR|DA|DNT|TND|AED|USD|SAR|QAR|KWD|BHD|OMR|\$|£|GBP)\.?\s*)?(\d{1,4}(?:[.,]\d{1,2})?)\s*(?:DHS?|MAD|€|EUR|DA|DNT|TND|AED|USD|SAR|QAR|KWD|BHD|OMR|\$|£|GBP)/i,
+    );
+
+    if (inlinePrixMatch) {
+      const prixRaw = inlinePrixMatch[1] || inlinePrixMatch[2];
+      const prix = this.parsePrix(prixRaw);
+      if (prix !== null) {
+        const nomNettoyé = this.nettoyerNomPlat(
+          ligne
+            .replace(inlinePrixMatch[0], ' ')
+            .replace(/\b\d{5,10}\b/g, ' ') // Supprimer numéros de série / codes-barres
+            .replace(/\b\d+\s*gr\b/gi, ' '),
+        );
+        if (nomNettoyé.length >= 2) {
+          return { nom: nomNettoyé, prix };
+        }
+      }
+    }
+
+    return null;
   }
 
-  // ─── Détection de bruit OCR ──────────────────────────────────────────────
+  private parsePrix(prixStr: string): number | null {
+    const firstPart = prixStr
+      .split('/')[0]
+      .trim()
+      .replace(/\s*([.,])\s*/g, '.')
+      .replace(',', '.');
+    const prix = parseFloat(firstPart);
+    if (isNaN(prix) || prix < 0.1 || prix > 50000) return null;
+    return prix;
+  }
 
-  /**
-   * Vérifie si une ligne contient trop de caractères « bruits » OCR.
-   * Seuil : > 30% de caractères spéciaux non reconnus.
-   */
+  private nettoyerNomPlat(nom: string): string {
+    let cleaned = nom
+      .replace(/^\d{1,4}\.\s*/, '')
+      .replace(/^\d{2,4}\s+/, '')
+      .replace(/\b\d{5,10}\b/g, '') // Supprimer codes-barres/numéros longs
+      .replace(/(?:^|\s)(?:DHS?|MAD|EUR|€|USD|AED|SAR)(?=$|\s)/gi, ' ')
+      .replace(/^[\s\-–—_.*#~:;,"']+|[\s\-–—_.*#~:;,"']+$/g, '')
+      .replace(/^[^\w\sÀ-ÿ\u0600-\u06FF]+/g, '') // Nettoyer symboles/bruit en début
+      .replace(/\s{2,}/g, ' ')
+      .trim();
+
+    // Si le nom du plat contient du texte latin significatif, éliminer le bruit OCR à la fin (ex: "laf", "لاف", "ref")
+    if (/[a-zA-ZÀ-ÿ]{4,}/.test(cleaned)) {
+      cleaned = cleaned
+        .replace(/[\s\-_]+[\u0600-\u06FF]{1,5}$/g, '')
+        .replace(/[\s\-_]+[a-zA-Z]{1,3}$/gi, (match) => {
+          const w = match.trim().toLowerCase();
+          if (['laf', 'ref', 'code', 'nf', 'af', 'no'].includes(w)) return '';
+          return match;
+        })
+        .replace(/[\u0600-\u06FF]{1,3}$/g, '')
+        .trim();
+    }
+
+    return cleaned;
+  }
+
   private estLigneBruitee(ligne: string): boolean {
     if (ligne.length < 3) return false;
 
     const matches = ligne.match(this.BRUIT_REGEX);
     if (!matches) return false;
 
-    const ratio = matches.length / ligne.length;
-    return ratio > 0.3;
+    return matches.length / ligne.length > 0.3;
   }
 
-  /** Vérifie si une ligne est un séparateur visuel. */
   private estSeparateur(ligne: string): boolean {
     return this.SEPARATEUR_REGEX.test(ligne);
   }
 
-  // ─── Nettoyage ───────────────────────────────────────────────────────────
-
-  /**
-   * Nettoie le nom d'une catégorie :
-   * - Supprime les caractères décoratifs (tirets, étoiles, etc.)
-   * - Normalise les espaces
-   */
   private nettoyerNomCategorie(ligne: string): string {
     return ligne
       .replace(/^[\s\-–—_=*.#~:]+/, '')
       .replace(/[\s\-–—_=*.#~:]+$/, '')
+      .replace(/^[^\w\sÀ-ÿ\u0600-\u06FF]+/g, '')
       .replace(/\s{2,}/g, ' ')
       .trim();
   }
-
-  // ─── Statistiques ────────────────────────────────────────────────────────
 
   private buildStats(
     categories: ParsedCategorie[],
@@ -281,11 +373,8 @@ export class StructurationService {
     for (const cat of categories) {
       totalPlats += cat.plats.length;
       for (const plat of cat.plats) {
-        if (plat.prix !== null) {
-          platsAvecPrix++;
-        } else {
-          platsSansPrix++;
-        }
+        if (plat.prix !== null) platsAvecPrix++;
+        else platsSansPrix++;
       }
     }
 

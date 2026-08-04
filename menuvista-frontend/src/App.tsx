@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Header } from './components/Layout/Header';
-import { Footer } from './components/Layout/Footer';
+import { Toaster } from 'sonner';
+import { Header } from './components/layout/Header';
+import { Footer } from './components/layout/Footer';
 import { UploadPage } from './pages/UploadPage';
 import { ResultPage } from './pages/ResultPage';
 import { uploadMenuImage } from './services/api';
@@ -43,6 +44,7 @@ export function AppContent() {
 
   return (
     <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', backgroundColor: 'var(--color-blanc-pur)' }}>
+      <Toaster position="top-right" richColors />
       <Header />
 
       <main style={{ flex: 1, padding: '3rem 1.5rem', maxWidth: '1100px', margin: '0 auto', width: '100%' }}>

@@ -8,6 +8,9 @@ import {
 
 /** Statuts possibles pour un job d'upload de menu. */
 export enum JobStatut {
+  RECU = 'recu',
+  OCR_EN_COURS = 'ocr_en_cours',
+  OCR_TERMINE = 'ocr_termine',
   EN_COURS = 'en_cours',
   TERMINE = 'termine',
   ECHEC = 'echec',

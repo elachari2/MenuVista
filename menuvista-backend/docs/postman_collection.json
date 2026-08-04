@@ -1,13 +1,13 @@
 {
   "info": {
-    "_postman_id": "menuvista-sprint1-collection",
-    "name": "MenuVista - Sprint 1 (Upload & OCR)",
-    "description": "Collection Postman pour valider l'upload de photo de menu et le suivi du statut de l'extraction OCR",
+    "_postman_id": "menuvista-sprint1-sprint2-collection",
+    "name": "MenuVista - Sprint 1 & Sprint 2 API Collection",
+    "description": "Collection Postman officielle pour valider l'upload de photos de menus, l'OCR Tesseract, la structuration par LLM (OpenAI GPT-4o-mini / Gemini) et l'aperçu du menu structuré persistant.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
     {
-      "name": "1. Upload Menu (POST /api/v1/menus/upload)",
+      "name": "Sprint 1 — 1. Upload Menu (POST /api/v1/menus/upload)",
       "request": {
         "method": "POST",
         "header": [],
@@ -28,12 +28,12 @@
           "port": "3000",
           "path": ["api", "v1", "menus", "upload"]
         },
-        "description": "Upload une image de menu (JPG/PNG, < 5 Mo) et retourne un jobId UUID immédiatement."
+        "description": "Upload une image de menu (JPG/PNG, < 5 Mo) et retourne un jobId (UUID v4) immédiatement."
       },
       "response": []
     },
     {
-      "name": "2. Get Job Status (GET /api/v1/menus/jobs/:jobId)",
+      "name": "Sprint 1 — 2. Get Job Status (GET /api/v1/menus/jobs/:jobId)",
       "request": {
         "method": "GET",
         "header": [],
@@ -44,7 +44,39 @@
           "port": "3000",
           "path": ["api", "v1", "menus", "jobs", "{{jobId}}"]
         },
-        "description": "Récupère le statut du job (en_cours / termine / echec) et le texte OCR brut extrait."
+        "description": "Récupère le statut du job (recu, ocr_en_cours, ocr_termine, termine, echec) et le texte OCR brut extrait."
+      },
+      "response": []
+    },
+    {
+      "name": "Sprint 2 — 3. Get Structured Menu Preview (GET /api/v1/menus/:menuId/preview)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/v1/menus/{{menuId}}/preview",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "v1", "menus", "{{menuId}}", "preview"]
+        },
+        "description": "Retourne le menu structuré complet persistant avec l'arborescence des catégories, plats et prix."
+      },
+      "response": []
+    },
+    {
+      "name": "Sprint 2 — 4. Get Menu Details (GET /api/v1/menus/:id)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:3000/api/v1/menus/{{menuId}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "3000",
+          "path": ["api", "v1", "menus", "{{menuId}}"]
+        },
+        "description": "Récupère les métadonnées et le statut d'un menu par son identifiant unique."
       },
       "response": []
     }

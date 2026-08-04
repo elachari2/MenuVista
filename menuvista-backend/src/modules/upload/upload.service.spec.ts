@@ -5,6 +5,8 @@ import { UploadService } from './upload.service';
 import { LlmService } from '../llm/llm.service';
 import { MenuUploadJob, JobStatut } from '../../entities/menu-upload-job.entity';
 
+import { MenuService } from '../menu/menu.service';
+
 describe('UploadService', () => {
   let service: UploadService;
   let repository: any;
@@ -21,6 +23,13 @@ describe('UploadService', () => {
     structureMenuFromImage: jest.fn(),
   };
 
+  const mockMenuService = {
+    createFromUpload: jest.fn().mockResolvedValue({ id: 'menu-123' }),
+    saveStructuredMenu: jest.fn().mockResolvedValue({ id: 'menu-123' }),
+    updateOcrResult: jest.fn().mockResolvedValue({ id: 'menu-123' }),
+    findByJobId: jest.fn().mockResolvedValue({ id: 'menu-123' }),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -34,6 +43,10 @@ describe('UploadService', () => {
         {
           provide: LlmService,
           useValue: mockLlmService,
+        },
+        {
+          provide: MenuService,
+          useValue: mockMenuService,
         },
       ],
     }).compile();
@@ -125,9 +138,11 @@ describe('UploadService', () => {
       });
       expect(result).toEqual({
         jobId: mockJob.id,
+        menuId: 'menu-123',
         status: JobStatut.TERMINE,
         statut: JobStatut.TERMINE,
         ocr_raw_text: 'Texte menu extrait',
+        structured_data: undefined,
         cout_ia_estime: null,
         error_message: null,
         created_at: mockJob.created_at,

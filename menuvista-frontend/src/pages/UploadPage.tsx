@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { UploadZone } from '../components/Upload/UploadZone';
-import { FilePreview } from '../components/Upload/FilePreview';
-import { UploadButton } from '../components/Upload/UploadButton';
+import { UploadZone } from '../components/upload/UploadZone';
+import { FilePreview } from '../components/upload/FilePreview';
+import { UploadButton } from '../components/upload/UploadButton';
 import { motion } from 'framer-motion';
 
 interface UploadPageProps {
@@ -46,7 +46,7 @@ export const UploadPage: React.FC<UploadPageProps> = ({ onStartUpload, isLoading
         style={{ padding: '2rem', display: 'flex', flexDirection: 'column', gap: '1.75rem' }}
       >
         {!selectedFile ? (
-          <UploadZone onFileSelect={(file) => setSelectedFile(file)} />
+          <UploadZone onFileSelect={(file: File) => setSelectedFile(file)} />
         ) : (
           <FilePreview file={selectedFile} onRemove={() => setSelectedFile(null)} />
         )}

@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import sharp from 'sharp';
 import { existsSync, unlinkSync } from 'fs';
-import { extname } from 'path';
+import { dirname, basename, extname, join } from 'path';
 import { logger } from '../../common/utils/logger';
 
 @Injectable()
@@ -18,23 +18,30 @@ export class ImagePreprocessService {
    * @returns Chemin du fichier temporaire optimisé pour Tesseract
    */
   async preprocessImage(inputPath: string): Promise<string> {
+    const dir = dirname(inputPath);
     const ext = extname(inputPath);
-    const outputPath = inputPath.replace(ext, `.processed${ext}`);
+    const base = basename(inputPath, ext);
+    const outputPath = join(dir, `${base}.processed${ext}`);
 
     try {
       logger.debug('Début du prétraitement Sharp de l\'image', { inputPath, outputPath });
 
       const metadata = await sharp(inputPath).metadata();
       const currentWidth = metadata.width || 1000;
-
-      // Déterminer si le redimensionnement est utile (largeur min conseillée pour Tesseract : 2000px)
       const targetWidth = Math.max(currentWidth, 2200);
 
+      // Pipeline de prétraitement Sharp optimisé OCR :
+      // 1. Auto-rotation EXIF (photos prises sur mobile)
+      // 2. Redimensionnement HD (2200px+)
+      // 3. Conversion niveaux de gris
+      // 4. Normalisation des contrastes
+      // 5. Sharpening doux pour rehausser le texte sans bruit
       await sharp(inputPath)
-        .resize({ width: targetWidth, withoutEnlargement: false })
+        .rotate() // Auto-orienter selon les métadonnées EXIF
+        .resize({ width: targetWidth, withoutEnlargement: true })
         .grayscale()
         .normalize()
-        .sharpen({ sigma: 1.0 })
+        .sharpen({ sigma: 1 })
         .toFile(outputPath);
 
       logger.info('Prétraitement d\'image Sharp réussi', {
