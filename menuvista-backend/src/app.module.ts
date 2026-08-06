@@ -1,5 +1,5 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerModule, ThrottlerGuard } from '@nestjs/throttler';
 import { APP_GUARD } from '@nestjs/core';
@@ -12,12 +12,28 @@ import { OcrModule } from './modules/ocr/ocr.module';
 import { StructurationModule } from './modules/structuration/structuration.module';
 import { LlmModule } from './modules/llm/llm.module';
 import { EnrichmentModule } from './modules/enrichment/enrichment.module';
+import { ImageGenerationModule } from './modules/image-generation/image-generation.module';
+import { BullModule } from '@nestjs/bullmq';
+import { redisConfig } from './config/redis.config';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     TypeOrmModule.forRootAsync({
       useFactory: databaseConfig,
+    }),
+    BullModule.forRootAsync({
+      imports: [ConfigModule],
+      useFactory: (configService: ConfigService) => {
+        const redisOpts = redisConfig();
+        return {
+          connection: {
+            host: configService.get<string>('REDIS_HOST') || redisOpts.host,
+            port: configService.get<number>('REDIS_PORT') || redisOpts.port,
+          },
+        };
+      },
+      inject: [ConfigService],
     }),
     ThrottlerModule.forRoot([
       {
@@ -31,6 +47,7 @@ import { EnrichmentModule } from './modules/enrichment/enrichment.module';
     StructurationModule,
     LlmModule,
     EnrichmentModule,
+    ImageGenerationModule,
   ],
   controllers: [AppController],
   providers: [

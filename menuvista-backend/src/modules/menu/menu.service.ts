@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException, BadRequestException, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource } from 'typeorm';
 import { Menu } from './entities/menu.entity';
@@ -14,6 +14,7 @@ import {
   CategorieEnrichmentDto,
 } from '../enrichment/schemas/enrichment.schema';
 import { sanitizeMenuCategories } from '../../common/utils/sanitizer.util';
+import { ImageGenerationService } from '../image-generation/image-generation.service';
 
 @Injectable()
 export class MenuService {
@@ -26,6 +27,7 @@ export class MenuService {
     private readonly platRepository: Repository<Plat>,
     private readonly enrichmentService: EnrichmentService,
     private readonly dataSource: DataSource,
+    @Optional() private readonly imageGenService?: ImageGenerationService,
   ) {}
 
   /**
@@ -167,7 +169,23 @@ export class MenuService {
       categoriesCount: enrichedCategoriesDto.length,
     });
 
-    return this.findById(menuId);
+    const savedMenu = await this.findById(menuId);
+
+    // Trigger asynchronous image generation jobs for plats without an image_url (Sprint 4 - S4-01)
+    if (this.imageGenService && savedMenu.categories) {
+      try {
+        for (const cat of savedMenu.categories) {
+          if (cat.plats && cat.plats.length > 0) {
+            const catNom = typeof cat.nom === 'object' && cat.nom ? cat.nom.fr : String(cat.nom || '');
+            await this.imageGenService.enqueuePlatsWithoutImage(cat.plats, catNom);
+          }
+        }
+      } catch (err: any) {
+        logger.warn(`[BullMQ] Impossible d'enfiler les jobs d'image pour le menu ${menuId}: ${err?.message}`);
+      }
+    }
+
+    return savedMenu;
   }
 
   /** Met à jour le texte OCR extrait et passe le statut à OCR_COMPLETED. */

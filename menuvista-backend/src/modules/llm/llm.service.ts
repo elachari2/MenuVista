@@ -161,20 +161,22 @@ export class LlmService {
           'Rate limit Gemini atteint (429/RESOURCE_EXHAUSTED), tentative de retry dans 3 secondes...',
         );
         await new Promise((resolve) => setTimeout(resolve, 3000));
-        return this.retryStructureMenuFromImage(
-          promptText,
-          base64Image,
-          imagePath,
-          mimeType,
-        );
+        try {
+          return await this.retryStructureMenuFromImage(
+            promptText,
+            base64Image,
+            imagePath,
+            mimeType,
+          );
+        } catch (retryErr: any) {
+          return this.handleVisionFallback(imagePath, retryErr?.message || String(retryErr));
+        }
       }
 
-      logger.error(
-        `Gemini Vision non disponible (${error?.message || error}) pour l'image : ${imagePath}`,
+      logger.warn(
+        `Gemini Vision non disponible (${error?.message || error}) pour l'image : ${imagePath}. Activation du repli automatique.`,
       );
-      throw new InternalServerErrorException(
-        `La structuration directe par LLM Vision a échoué (${error?.message || error}). Veuillez vérifier votre clé API LLM.`,
-      );
+      return this.handleVisionFallback(imagePath, error?.message || String(error));
     }
   }
 
@@ -332,20 +334,67 @@ export class LlmService {
       const text = response.text ?? '';
       return this.processVisionResponse(text);
     } catch (error: any) {
-      if (this.isRateLimitError(error)) {
-        logger.warn(
-          `[LLM VISION] Quota gratuit Gemini épuisé (429). Repli automatique de secours sur la structuration simulée (Mock) pour débloquer le traitement.`
-        );
-        return this.getMockVisionResponse(imagePath);
-      }
-
-      logger.error('Échec du retry LLM Gemini Vision', {
-        error: error?.message || error,
-      });
-      throw new InternalServerErrorException(
-        `La structuration directe par LLM Vision a échoué après tentative de réessai : ${error?.message || error}`,
+      logger.warn(
+        `[LLM VISION] Échec du retry LLM Vision (${error?.message || error}). Activation du repli automatique.`,
       );
+      return this.handleVisionFallback(imagePath, error?.message || String(error));
     }
+  }
+
+  /**
+   * Repli automatique et résilient sur Tesseract OCR local / Structuration regex / Mock
+   * lorsque les API LLM externes échouent (fetch failed, absence de réseau, clé API invalide, 429, etc.).
+   */
+  private async handleVisionFallback(
+    imagePath: string,
+    reason: string,
+  ): Promise<VisionExtractionResult> {
+    logger.warn(
+      `[LLM VISION FALLBACK] Déclenchement du secours suite à : ${reason}. Traitement par OCR local / Structuration de secours.`,
+    );
+
+    if (this.ocrService) {
+      try {
+        const ocrResult = await this.ocrService.extractText(imagePath);
+        if (ocrResult && ocrResult.text && ocrResult.text.trim().length > 0) {
+          const structData = this.structurationService.parse(ocrResult.text);
+          const devise = this.structurationService.detectDevise(ocrResult.text);
+          if (structData.categories && structData.categories.length > 0) {
+            logger.info(
+              `[LLM VISION FALLBACK] Extraction OCR Tesseract et structuration réussies (${structData.categories.length} catégories, ${structData.stats.totalPlats} plats).`,
+            );
+            return {
+              raw_text: ocrResult.text,
+              devise,
+              structured_data: structData,
+              enriched_dto: {
+                categories: structData.categories.map((c) => ({
+                  nom: { fr: c.nom, ar: c.nom, en: c.nom },
+                  plats: c.plats.map((p) => ({
+                    nom: { fr: p.nom, ar: p.nom, en: p.nom },
+                    description: {
+                      fr: `Délicieux ${p.nom}`,
+                      ar: p.nom,
+                      en: `Delicious ${p.nom}`,
+                    },
+                    prix: p.prix ?? 0,
+                    prix_incertain: p.prix === null,
+                    allergenes: [],
+                    tags: [],
+                  })),
+                })),
+              },
+            };
+          }
+        }
+      } catch (ocrErr: any) {
+        logger.warn(
+          `[LLM VISION FALLBACK] Tentative OCR Tesseract échouée (${ocrErr?.message || ocrErr}). Passage au mode factice (Mock).`,
+        );
+      }
+    }
+
+    return this.getMockVisionResponse(imagePath);
   }
 
   private detectMimeType(imagePath: string): string {
